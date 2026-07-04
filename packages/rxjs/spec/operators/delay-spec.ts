@@ -263,6 +263,27 @@ describe('delay', () => {
     });
   });
 
+  it('should not emit immediately when delay exceeds the maximum timer delay', (done) => {
+    const sandbox = sinon.createSandbox();
+    const fakeTimer = sandbox.useFakeTimers({ now: new Date(2026, 6, 4).getTime() });
+    const target = new Date(2026, 9, 11, 18, 0, 5);
+    const events: string[] = [];
+
+    of('test')
+      .pipe(delay(target))
+      .subscribe((value) => {
+        events.push(value);
+      });
+
+    expect(events).to.deep.equal([]);
+
+    fakeTimer.tick(+target - Date.now());
+    expect(events).to.deep.equal(['test']);
+
+    sandbox.restore();
+    done();
+  });
+
   it('should be possible to delay complete by composition', () => {
     testScheduler.run(({ hot, time, expectObservable, expectSubscriptions }) => {
       const e1 = hot('  ---a--b---|  ');

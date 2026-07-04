@@ -4,25 +4,37 @@ import type { Subscription } from '@rxjs/observable';
 import type { AsyncScheduler } from './AsyncScheduler.js';
 import { intervalProvider } from './intervalProvider.js';
 import { arrRemove } from '../util/arrRemove.js';
+import { MAX_TIMER_DELAY } from '../util/maxTimerDelay.js';
 import type { TimerHandle } from './timerHandle.js';
 
 export class AsyncAction<T> extends Action<T> {
   public id: TimerHandle | undefined;
   public state?: T;
   public delay!: number;
-  protected pending: boolean = false;
+  protected pending = false;
 
   constructor(protected scheduler: AsyncScheduler, protected work: (this: SchedulerAction<T>, state?: T) => void) {
     super(scheduler, work);
   }
 
-  public schedule(state?: T, delay: number = 0): Subscription {
+  public schedule(state?: T, delay = 0): Subscription {
     if (this.closed) {
       return this;
     }
 
     // Always replace the current state with the new state.
     this.state = state;
+
+    // Delays above the runtime maximum overflow and fire immediately. Schedule in
+    // chunks so far-future dates and long timeouts behave as expected.
+    if (delay > MAX_TIMER_DELAY && delay !== Infinity) {
+      const remaining = delay - MAX_TIMER_DELAY;
+      const hop = this.scheduler.schedule(() => {
+        this.schedule(state, remaining);
+      }, MAX_TIMER_DELAY);
+      this.add(hop);
+      return this;
+    }
 
     const id = this.id;
     const scheduler = this.scheduler;
@@ -63,7 +75,7 @@ export class AsyncAction<T> extends Action<T> {
     return this;
   }
 
-  protected requestAsyncId(scheduler: AsyncScheduler, _id?: TimerHandle, delay: number = 0): TimerHandle {
+  protected requestAsyncId(scheduler: AsyncScheduler, _id?: TimerHandle, delay = 0): TimerHandle {
     return intervalProvider.setInterval(scheduler.flush.bind(scheduler, this), delay);
   }
 
@@ -112,7 +124,7 @@ export class AsyncAction<T> extends Action<T> {
   }
 
   protected _execute(state: T, _delay: number): any {
-    let errored: boolean = false;
+    let errored = false;
     let errorValue: any;
     try {
       this.work(state);
