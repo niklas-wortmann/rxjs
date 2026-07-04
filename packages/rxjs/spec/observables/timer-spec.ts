@@ -1,4 +1,4 @@
-import { timer, NEVER, merge } from 'rxjs';
+import { timer, NEVER, merge, asyncScheduler } from 'rxjs';
 import { TestScheduler } from 'rxjs/testing';
 import { mergeMap, take, concatWith } from 'rxjs/operators';
 import { observableMatcher } from '../helpers/observableMatcher';
@@ -164,6 +164,29 @@ describe('timer', () => {
       const threeSecondsInThePast = new Date(rxTest.now() - 3000);
       const source = timer(threeSecondsInThePast, undefined, rxTest);
       expectObservable(source).toBe(expected, { a: 0 });
+    });
+  });
+
+  it('should error when delay exceeds the maximum timer delay', () => {
+    rxTest.run(({ expectObservable }) => {
+      const MAX_TIMER_DELAY = 2147483647;
+      const delayMs = MAX_TIMER_DELAY + 1;
+      const error = new RangeError(`Cannot schedule a delay longer than ${MAX_TIMER_DELAY}ms (2^31 - 1). Received ${delayMs}ms.`);
+
+      const source = timer(delayMs, undefined, asyncScheduler);
+      expectObservable(source).toBe('#', null, error);
+    });
+  });
+
+  it('should error when scheduled with a Date beyond the maximum delay', () => {
+    rxTest.run(({ expectObservable }) => {
+      const MAX_TIMER_DELAY = 2147483647;
+      const delayMs = MAX_TIMER_DELAY + 1;
+      const dueTime = new Date(asyncScheduler.now() + delayMs);
+      const error = new RangeError(`Cannot schedule a delay longer than ${MAX_TIMER_DELAY}ms (2^31 - 1). Received ${delayMs}ms.`);
+
+      const source = timer(dueTime, undefined, asyncScheduler);
+      expectObservable(source).toBe('#', null, error);
     });
   });
 });
